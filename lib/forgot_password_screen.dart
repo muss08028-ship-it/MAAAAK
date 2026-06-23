@@ -17,7 +17,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Future<void> sendOtpViaGmail(String userEmail) async {
     String generatedOtp = (Random().nextInt(9000) + 1000).toString();
     String myEmail = "salmarasmy8@gmail.com";
-    String myAppPassword = "ehzrbeicqwtwsfob"; 
+    String myAppPassword = "hjwhnbcsydswiwwd"; 
 
     final smtpServer = gmail(myEmail, myAppPassword);
 
