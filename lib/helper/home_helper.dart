@@ -655,8 +655,8 @@ class _HelperHomeScreenState extends State<HelperHomeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             _buildNavItem(icon: Icons.home_filled, index: 0),
-            _buildNavItem(icon: Icons.sign_language, index: 1),
-            _buildNavItem(icon: Icons.translate, index: 2),
+           // _buildNavItem(icon: Icons.sign_language, index: 1),
+           // _buildNavItem(icon: Icons.translate, index: 2),
             _buildNavItem(
               icon: Icons
                   .people_alt_outlined, // 👈 تم التعديل هنا لتكون أيقونة أشخاص بجانب بعضهم

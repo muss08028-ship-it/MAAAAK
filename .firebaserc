@@ -1,0 +1,15 @@
+{
+  "projects": {
+    "default": "saadp-88043"
+  },
+  "targets": {
+    "saadp-88043": {
+      "hosting": {
+        "response_site": [
+          "maak-response-safe"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

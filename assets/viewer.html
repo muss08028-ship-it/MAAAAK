@@ -38,7 +38,6 @@
     scene.background = new THREE.Color(0xf8f9fa);
 
     // ── Camera ─────────────────────────────────────────────
-    // 🎯 [تم الدمج]: تقريب الكاميرا ورفعها للأعلى لتركيز المشهد على النصف العلوي فقط للأفاتار
     const camera = new THREE.PerspectiveCamera(
       40, window.innerWidth / window.innerHeight, 0.01, 100
     );
@@ -63,21 +62,19 @@
     scene.add(fill);
 
     // ── Orbit controls ─────────────────────────────────────
-    // 🎯 [تم الدمج]: رفع نقطة ارتكاز الدوران لمنطقة الصدر والرقبة
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 1.25, 0);
     controls.minDistance = 0.5;
     controls.maxDistance = 12;
     controls.update();
 
-    // جعل الكاميرا والـ controls متاحة عالمياً
     window.camera = camera;
     window.controls = controls;
 
     // ── Bone & skeleton cache ──────────────────────────────
-    const boneMap       = {};   // name → THREE.Bone
-    const skinnedMeshes = [];   // THREE.SkinnedMesh[]
-    const bindPoseQ     = {};   // name → THREE.Quaternion (bind pose)
+    const boneMap       = {};   
+    const skinnedMeshes = [];   
+    const bindPoseQ     = {};   
 
     // ── Load GLB ───────────────────────────────────────────
     const overlay = document.getElementById('overlay');
@@ -91,13 +88,33 @@
 
     const _tmpEuler = new THREE.Euler();
 
-    // 🎯 [تم الدمج]: استخدام معادلة تعديل المحاور لضبط الحركة (YXZ و معكوس Z)
+    // 🎯 [دالة التنقية والربط المحدثة والتلقائية]
     function applyBones(boneData) {
-      for (const name in boneData) {
-        const bone = boneMap[name];
+      // دالة مساعدة لتنقية الاسم تماماً من كلمة mixamorig والأرقام والنقطتين
+      function getCleanBoneName(name) {
+        return name.toLowerCase()
+                   .replace(/mixamorig\d*:/g, '') // بتطير mixamorig10:
+                   .replace(/mixamorig\d*/g, '')  // بتطير mixamorig7
+                   .replace(/[^a-z0-9]/g, '')     // بتشيل أي علامات غريبة
+                   .trim();
+      }
+
+      for (const rawName in boneData) {
+        const cleanApiName = getCleanBoneName(rawName);
+        let bone = null;
+
+        // البحث والمقارنة بالأسماء المنقاة الصافية بين الطرفين
+        for (const actualName in boneMap) {
+          if (getCleanBoneName(actualName) === cleanApiName) {
+            bone = boneMap[actualName];
+            break;
+          }
+        }
+
+        // لو ملهاش تطابق فوتها للأمان
         if (!bone) continue;
         
-        const [p, h, r] = boneData[name];
+        const [p, h, r] = boneData[rawName];
         
         let corrected_X = p;   
         let corrected_Y = h;   
@@ -141,7 +158,6 @@
               }
             });
             overlay.classList.add('hidden');
-            console.log('[viewer] bones=' + Object.keys(boneMap).length + ' meshes=' + skinnedMeshes.length);
           },
           (xhr) => {
             if (xhr.total > 0)
@@ -149,12 +165,10 @@
           },
           (err) => {
             overlay.textContent = 'Error loading model';
-            console.error('[viewer] load error', err);
           }
         );
       } catch (err) {
         overlay.textContent = 'Error processing model';
-        console.error('[viewer] base64 error', err);
       }
     };
 
@@ -162,7 +176,7 @@
       const frames = JSON.parse(framesJson);
       if (!frames || frames.length === 0) return;
 
-      const SPEED = 1.2;  
+      const SPEED = 0.9;  
       let startTime = null;
       let lastIdx   = -1;
 
@@ -183,20 +197,9 @@
 
         if (elapsed < frames[frames.length - 1].time + 0.2) {
           requestAnimationFrame(loop);
-        } else {
-          console.log('[viewer] animation done, frames=' + (lastIdx + 1));
         }
       }
       requestAnimationFrame(loop);
-    };
-
-    // ── Diagnostic & Helper tools (مدمجة من الكود الثاني) ──
-
-    window.resetCamera = function() {
-      // تم التعديل لتناسب إعدادات التقريب الجديدة
-      camera.position.set(0, 1.25, 1.8);
-      controls.target.set(0, 1.25, 0);
-      controls.update();
     };
 
     window.resetPose = function() {
@@ -204,108 +207,6 @@
       for (const mesh of skinnedMeshes) {
         if (mesh.skeleton) mesh.skeleton.update();
       }
-    };
-
-    window.listBones = function() {
-      const names = Object.keys(boneMap);
-      console.log('[viewer] === BONES (' + names.length + ') ===');
-      names.forEach(n => console.log('  -', n));
-    };
-
-    function toFlutter(msg) {
-      if (window.FlutterDebug) window.FlutterDebug.postMessage(msg);
-      console.log('[debug]', msg);
-    }
-
-    window.checkRestPose = function() {
-      let lines = [];
-      let nonZero = 0;
-      Object.entries(boneMap).forEach(([name, bone]) => {
-        const r = bone.rotation;
-        const rx = (r.x * 180 / Math.PI).toFixed(1);
-        const ry = (r.y * 180 / Math.PI).toFixed(1);
-        const rz = (r.z * 180 / Math.PI).toFixed(1);
-        if (Math.abs(r.x) > 0.01 || Math.abs(r.y) > 0.01 || Math.abs(r.z) > 0.01) {
-          lines.push(name + '\n  x=' + rx + '° y=' + ry + '° z=' + rz + '°');
-          nonZero++;
-        }
-      });
-      const total = Object.keys(boneMap).length;
-      const summary = 'Non-zero rest bones: ' + nonZero + ' / ' + total + '\n\n' + lines.join('\n');
-      toFlutter(summary);
-    };
-
-    window.testHelloMapping = function(mapping) {
-      restoreBindPose();
-      const DEG = Math.PI / 180;
-      const data = {
-        'mixamorig10RightArm':    { h:-20*DEG, p:65*DEG,  r:0 },
-        'mixamorig10RightForeArm':{ h:0,       p:0,       r:30*DEG },
-        'mixamorig10RightHand':   { h:50*DEG,  p:0,       r:0 }
-      };
-      for (const name in data) {
-        const bone = boneMap[name];
-        if (!bone) continue;
-        const d = data[name];
-        let x, y, z;
-        switch (mapping) {
-          case 'p,h,r':    x= d.p; y= d.h; z= d.r; break;  
-          case '-p,h,r':   x=-d.p; y= d.h; z= d.r; break;  
-          case '-p,-h,r':  x=-d.p; y=-d.h; z= d.r; break;  
-          case 'p,-h,r':   x= d.p; y=-d.h; z= d.r; break;  
-          case '-p,-h,-r': x=-d.p; y=-d.h; z=-d.r; break;  
-          case 'r,h,p':    x= d.r; y= d.h; z= d.p; break;  
-          default: return;
-        }
-        _tmpEuler.set(x, y, z, 'XYZ');
-        bone.quaternion.setFromEuler(_tmpEuler);
-      }
-      skinnedMeshes.forEach(m => { if (m.skeleton) m.skeleton.update(); });
-      toFlutter('Mapping: ' + mapping + '\nWatch the right arm — should raise UP toward camera for hello wave');
-    };
-
-    window.testBone = function(boneName, xDeg, yDeg, zDeg) {
-      restoreBindPose();
-      skinnedMeshes.forEach(m => { if (m.skeleton) m.skeleton.update(); });
-      const bone = boneMap[boneName];
-      if (!bone) { toFlutter('Bone not found: ' + boneName); return; }
-      bone.rotation.set(
-        xDeg * Math.PI / 180,
-        yDeg * Math.PI / 180,
-        zDeg * Math.PI / 180
-      );
-      skinnedMeshes.forEach(m => m.skeleton.update());
-      toFlutter('Applied to ' + boneName + ':\nX=' + xDeg + '°  Y=' + yDeg + '°  Z=' + zDeg + '°\n\nWatch how the arm moved!');
-    };
-
-    window.testMapping = function(boneName, hDeg, pDeg, rDeg) {
-      const toR = d => d * Math.PI / 180;
-      const h = toR(hDeg), p = toR(pDeg), r = toR(rDeg);
-      const mappings = {
-        'p,h,r (current)': [p, h, r],
-        'h,p,r':           [h, p, r],
-        'r,h,p':           [r, h, p],
-        'h,r,p':           [h, r, p],
-        'p,r,h':           [p, r, h],
-        'r,p,h':           [r, p, h],
-      };
-      console.log('[mapping] Testing bone: ' + boneName +
-                  ' h=' + hDeg + ' p=' + pDeg + ' r=' + rDeg);
-      console.log('[mapping] Call window.applyMapping(boneName, mappingName) to test each');
-      window._lastMappings = { boneName, mappings };
-      Object.keys(mappings).forEach(k => console.log('  → ' + k));
-    };
-
-    window.applyMapping = function(boneName, mappingName) {
-      if (!window._lastMappings) { console.error('Call testMapping first'); return; }
-      window.resetPose();
-      const bone = boneMap[boneName];
-      if (!bone) { console.error('Bone not found: ' + boneName); return; }
-      const m = window._lastMappings.mappings[mappingName];
-      if (!m) { console.error('Unknown mapping: ' + mappingName); return; }
-      bone.rotation.set(m[0], m[1], m[2]);
-      skinnedMeshes.forEach(ms => ms.skeleton.update());
-      console.log('[mapping] Applied: ' + mappingName);
     };
 
     // ── Resize ─────────────────────────────────────────────
